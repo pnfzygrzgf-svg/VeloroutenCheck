@@ -7,7 +7,7 @@ import type { Cand } from './VeloMap'
 import { wgs } from './e5/geo'
 vi.mock('./e5/daten/anbieter/gemeinsam/e6', async original=>({...await original<typeof import('./e5/daten/anbieter/gemeinsam/e6')>(),ladeE6:vi.fn()}))
 const c:Cand={id:1,wayId:1,geom:[0,100].map(x=>{const[lat,lon]=wgs(2683000+x,1252000);return{lat,lon}}),name:'Grenzstrasse',len:100,selected:true,ist:'Mischverkehr'}
-const fl=(bfs:number,name:string,x0:number,x1:number,jahr=new Date().getUTCFullYear())=>({layerBodId:GEBIET_LAYER,properties:{is_current_jahr:true,jahr,gde_nr:bfs,gemname:name,kanton:'ZH'},geometry:{type:'Polygon',coordinates:[[[2683000+x0,1251990],[2683000+x1,1251990],[2683000+x1,1252010],[2683000+x0,1252010],[2683000+x0,1251990]]]}})
+const fl=(bfs:number,name:string,x0:number,x1:number,jahr=new Date().getUTCFullYear(),aktuell=true)=>({layerBodId:GEBIET_LAYER,properties:{is_current_jahr:aktuell,jahr,gde_nr:bfs,gemname:name,kanton:'ZH'},geometry:{type:'Polygon',coordinates:[[[2683000+x0,1251990],[2683000+x1,1251990],[2683000+x1,1252010],[2683000+x0,1252010],[2683000+x0,1251990]]]}})
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();datenlaufNeu()})
 it('neuester verfügbarer Stand statt Kalenderjahr; Grenzsegment erhält Kontext beider Gemeinden',async()=>{
  const fetch=vi.fn(async (_url: unknown)=>new Response(JSON.stringify({results:[fl(261,'Zürich',-1,50),fl(52,'Bassersdorf',50,101)]})))
@@ -41,6 +41,14 @@ it('VRC wiederholt leeres laufendes Jahr genau einmal mit Vorjahr und zeigt das 
  expect((await orteFuer([c])).get(1)).toMatchObject({jahr:jahr-1,stadt:'zurich'})
  expect(fetch.mock.calls.map(([u])=>new URL(u).searchParams.get('timeInstant'))).toEqual([String(jahr),String(jahr-1)])
  expect(datenStaende().find(d=>d.id==='swisstopo.gebiet')?.datenstand).toBe(`${jahr-1} (Jahresstand)`)
+})
+it('VRC erkennt die Stadt auch, wenn swisstopo schon den nächsten Jahrgang als aktuell führt (Dezember 2026)',async()=>{
+ const jahr=new Date().getUTCFullYear()
+ const fetch=vi.fn(async(url:string)=>{const j=Number(new URL(url).searchParams.get('timeInstant'));return new Response(JSON.stringify({results:[fl(261,'Zürich',-1,101,j,j===jahr+1)]}))})
+ vi.stubGlobal('fetch',fetch)
+ expect((await orteFuer([c])).get(1)).toMatchObject({jahr,bfs:261,stadt:'zurich'})
+ expect(fetch).toHaveBeenCalledTimes(1)
+ expect(datenStaende().find(d=>d.id==='swisstopo.gebiet')?.status).not.toBe('fehler')
 })
 it('VRC begrenzt den Abruf bei vielen möglichen Jahrgängen; bei zwei leeren Jahren sichtbarer Ausfall',async()=>{
  const jahr=new Date().getUTCFullYear()

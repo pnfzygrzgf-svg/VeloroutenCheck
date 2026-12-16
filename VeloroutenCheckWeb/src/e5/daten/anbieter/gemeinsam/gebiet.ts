@@ -5,22 +5,14 @@ import type { Gemeinde, GebietSnapshot } from './typen'
 
 export const GEBIET_LAYER = 'ch.swisstopo.swissboundaries3d-gemeinde-flaeche.fill'
 export const GEBIET_QUELLENANGABE = 'Gemeindegrenzen swissBOUNDARIES3D © swisstopo'
-/** Neueste publizierte Fassung der aktuell gültigen Gemeinden; keine Bindung ans Kalenderjahr. */
-export function gebietJahr(roh: GeoAdminRoh): number {
-  const jahre = (roh.results ?? []).flatMap(f => {
-    if (f.layerBodId !== GEBIET_LAYER) throw new AbrufFehler('Gebiet: unerwartete Datenquelle')
-    const p = eigenschaften(f)
-    return p.is_current_jahr === true && typeof p.jahr === 'number' && Number.isInteger(p.jahr) && p.jahr >= 1900 ? [p.jahr] : []
-  })
-  if (!jahre.length) throw new AbrufFehler('Kein verlässlicher Gemeindegrenzen-Stand verfügbar; örtliche Quellen eingeschränkt')
-  return Math.max(...jahre)
-}
+/** Gemeinden eines Jahrgangs. Es zählt der Jahrgang, nicht das Merkmal is_current_jahr: Das trägt nur die neueste Fassung, und
+ * swisstopo publiziert sie vor dem Jahreswechsel (Dezember 2026: nur 2027 «aktuell»; die Gemeindebestimmung fiel überall aus). */
 export function gemeindenUmwandeln(roh: GeoAdminRoh, jahr: number): Gemeinde[] {
   const gemeinden = new Map<number, Gemeinde>()
   for (const f of roh.results ?? []) {
     if (f.layerBodId !== GEBIET_LAYER) throw new AbrufFehler('Gebiet: unerwartete Datenquelle')
     const p = eigenschaften(f)
-    if (p.is_current_jahr !== true || p.jahr !== jahr) continue
+    if (p.jahr !== jahr) continue
     if (typeof p.gde_nr !== 'number' || !Number.isInteger(p.gde_nr) || p.gde_nr <= 0 || typeof p.kanton !== 'string' ||
       !/^[A-Z]{2}$/.test(p.kanton) || typeof p.gemname !== 'string') throw new AbrufFehler('Gebiet: ungültige Gemeindeangabe')
     gemeinden.set(p.gde_nr, { bfs: p.gde_nr, kanton: p.kanton, name: p.gemname })
@@ -34,7 +26,7 @@ export function gebietUrls(lat: number, lon: number, radiusM: number, jahr = new
       'esriGeometryEnvelope', 0, jahr, false)]
 }
 /** Zeitfilter ist zwingend: ohne ihn liefert der Dienst historische Jahrgänge seit 1850.
- * Nur fehlende aktuelle Gemeindetreffer erlauben einen zweiten Versuch mit dem Vorjahr. */
+ * Massgebend ist das laufende Kalenderjahr; nur ohne Treffer dafür folgt ein zweiter Versuch mit dem Vorjahr. */
 export async function ladeGebietStand(urls: (jahr: number) => string[], signal?: AbortSignal) {
   const kalenderjahr = new Date().getUTCFullYear()
   let bytes = 0, ms = 0
@@ -44,14 +36,7 @@ export async function ladeGebietStand(urls: (jahr: number) => string[], signal?:
     ms += Math.max(...abrufe.map(r => r.ms))
     for (const r of abrufe) if (r.daten.results?.some(f => f.layerBodId !== GEBIET_LAYER))
       throw new AbrufFehler('Gebiet: unerwartete Datenquelle')
-    const aktuell = abrufe.every(r => r.daten.results?.some(f => {
-      const p = eigenschaften(f)
-      return p.is_current_jahr === true && p.jahr === jahr
-    }))
-    if (aktuell) {
-      if (abrufe.some(r => gebietJahr(r.daten) !== jahr)) throw new AbrufFehler('Gebiet: unerwarteter Jahresstand')
-      return { jahr, abrufe, bytes, ms }
-    }
+    if (abrufe.every(r => r.daten.results?.some(f => eigenschaften(f).jahr === jahr))) return { jahr, abrufe, bytes, ms }
   }
   throw new AbrufFehler('Kein verlässliches Gebiet im laufenden Jahr oder Vorjahr; örtliche Quellen eingeschränkt')
 }

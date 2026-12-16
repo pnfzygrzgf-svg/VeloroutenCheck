@@ -32,7 +32,7 @@ export async function orteFuer(cs:readonly Cand[]):Promise<Map<number,DatenOrt>>
   const { jahr, abrufe: [r] }=await ladeGebietStand(j=>[urlFuerJahr(j)])
   url=urlFuerJahr(jahr)
   const fl=r.daten.results!.flatMap(f=>{const p=eigenschaften(f),g=f.geometry
-   if(f.layerBodId!==GEBIET_LAYER||p.is_current_jahr!==true||p.jahr!==jahr||typeof p.gde_nr!=='number'||typeof p.gemname!=='string'||!g)return[]
+   if(f.layerBodId!==GEBIET_LAYER||p.jahr!==jahr||typeof p.gde_nr!=='number'||typeof p.gemname!=='string'||!g)return[]
    const polys=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]
    if (!/^[A-Z]{2}$/.test(String(p.kanton ?? '')) || !Number.isInteger(p.gde_nr) || p.gde_nr <= 0 || !Array.isArray(polys) || !polys.length) throw new Error('Unvollständige Gemeindegeometrie; örtliche Quellen eingeschränkt')
    return [{ort:{name:p.gemname,bfs:p.gde_nr,kanton:String(p.kanton),stadt:BFS[p.gde_nr]},polys:polys as P[][][]}]
