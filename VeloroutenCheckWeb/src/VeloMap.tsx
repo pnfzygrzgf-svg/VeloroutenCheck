@@ -28,7 +28,7 @@ import { profilObjekteWaehlen, standardProfil } from './hoehenprofil/modell'
 import L from 'leaflet'
 import './kartenbaustein/tooltipRand'
 import { netzTexte, type RoutennetzWms } from './routennetz'
-import { AUSSCHNITT_EBENEN } from './ausschnittEbenen'
+import { AUSSCHNITT_EBENEN, geZahlText } from './ausschnittEbenen'
 import { useBundEbenen } from './kartenbaustein/ebenenAusschnitt'
 import { ebenenFarbe, ebenenFuer, ebenenQuelle, ebenenSichtbar, ebenenSymbol, legendeFuer, mitAusschnitt, spurenText, type EbeneDef, type EbeneId, type KartenDaten, type KartenEbenenObjekt, type NachladeStand } from './ebenen'
 import { formAnzeige, type Stadt } from './fuehrungsform'
@@ -1028,7 +1028,7 @@ export function VeloMap({ fokus, ring, cands, onLineClick, onMapClick, onReady, 
             eintraege.push({id:'hoehenkurven',titel:hk.titel,inhalt:<HoehenkurvenWahl an={hk.an} setzen={hk.setzen} stand={hk.stand} klasse="q-ebene" link={<QuelleLink url={ebenenQuelleUrl('hoehenkurven', 'swisstopo')} mitte={kartenMitte} />} />})
             for(const e of ebenenSichtbar(ebenenFuer(stadt, ebenen), ebenen, nachladen).zeigen) {
             const n = (ebenen[e.id] ?? []).length
-            const zahl = ausschnitt.stand[e.id] ?? (n ? `${n} im Ausschnitt${(nachladen.laufend[e.id] ?? 0) > 0 ? ', lädt weiter …' : ''}` : (nachladen.laufend[e.id] ?? 0) > 0 ? 'lädt …' : e.id === 'av' && avZuGross ? 'zum Laden näher heranzoomen' : '')
+            const zahl = e.id === 'markierungGe' && ausschnitt.stand[e.id] ? geZahlText(ausschnitt.stand[e.id], kartenMitte()) : ausschnitt.stand[e.id] ?? (n ? `${n} im Ausschnitt${(nachladen.laufend[e.id] ?? 0) > 0 ? ', lädt weiter …' : ''}` : (nachladen.laufend[e.id] ?? 0) > 0 ? 'lädt …' : e.id === 'av' && avZuGross ? 'zum Laden näher heranzoomen' : '')
             if (e.id === 'av') { eintraege.push({ id: e.id, titel: e.titel, inhalt: <AvEbenenWahl key={e.id} quelle={`${ebenenQuelle(e, stadt)}${e.hinweis ? ` (${e.hinweis})` : ''}`} objekte={ebenen.av ?? []} zahl={zahl}
               link={<QuelleLink url={ebenenQuelleUrl(e.id, ebenenQuelle(e, stadt))} mitte={kartenMitte} />} an={ebenenAn.has('av')} setzen={an => ebeneSchalten('av', an)} arten={avArten} artSetzen={avArtSetzen} legende={AV_LEGENDE} /> }); continue }
             eintraege.push({id:e.id,titel:e.titel,inhalt:(

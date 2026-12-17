@@ -64,5 +64,66 @@ export const LICHTSIGNALE: EigeneEbene = {
   },
 }
 
+// ── Markierungen Genf (SITG, OTC_MARQUAGE_LIGNE): jede gemalte Linie nach Funktion, nur im Kanton Genf ──
+const GE_MARKIERUNG_URL = 'https://vector.sitg.ge.ch/arcgis/rest/services/OTC_MARQUAGE_LIGNE/FeatureServer/0'
+const GE_KASTEN = [2484000, 1108000, 2514000, 1136000] as const   // Kanton Genf in LV95, grob
+const GE_SEITE = 4000, GE_SEITEN_MAX = 5
+type GeFeature = { properties?: { TYPE?: unknown } | null; geometry?: { type?: string; coordinates?: unknown } | null }
+export type GeKlasse = 'geVelo' | 'geGelb' | 'geWeiss' | 'geBlau'
+/** Farbe und Funktion aus dem Typ: Velo und Fussgänger, ÖV und gelbe Parkfelder sind gelb, Fahrverkehr und weisse Parkfelder weiss */
+export function geKlasse(typ: string): GeKlasse {
+  if (typ.startsWith('Cyclable')) return 'geVelo'
+  if (typ === 'Stationnement bleu') return 'geBlau'
+  if (typ.startsWith('Piéton') || typ.startsWith('Transport commun') || typ === 'Stationnement jaune') return 'geGelb'
+  return 'geWeiss'
+}
+const istP = (c: unknown): c is [number, number] => Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number'
+function geLinien(g: GeFeature['geometry']): [number, number][][] {
+  const roh: unknown[] = g?.type === 'LineString' ? [g.coordinates] : g?.type === 'MultiLineString' && Array.isArray(g.coordinates) ? g.coordinates : []
+  return roh.map(l => (Array.isArray(l) ? l.filter(istP).map(p => [p[0], p[1]] as [number, number]) : [])).filter(l => l.length >= 2)
+}
+export function geMarkierungObjekte(features: readonly GeFeature[], start = 0): KartenObjekt[] {
+  return features.flatMap((f, i) => {
+    const typ = typeof f.properties?.TYPE === 'string' ? f.properties.TYPE.trim() : '', linien = geLinien(f.geometry)
+    if (!typ || !linien.length) return []
+    return [{ id: `ge.markierungLinie:${start + i}`, linien, klasse: geKlasse(typ), text: `${typ}; SITG, Markierungslinie (Canton de Genève)` }]
+  })
+}
+export const geImKasten = (box: string): boolean => {
+  const [w, s, o, n] = box.split(',').map(Number)
+  return o >= GE_KASTEN[0] && w <= GE_KASTEN[2] && n >= GE_KASTEN[1] && s <= GE_KASTEN[3]
+}
+/** Menütext der Genfer Ebene: ausserhalb des Kantons statt «0 im Ausschnitt» ein klarer Hinweis */
+export function geZahlText(stand: string, mitte: { e: number; n: number } | null): string {
+  if (!mitte || !/^0 im Ausschnitt/.test(stand)) return stand
+  return geImKasten(`${mitte.e},${mitte.n},${mitte.e},${mitte.n}`) ? stand : 'hier keine Daten (nur Kanton Genf)'
+}
+export const MARKIERUNGEN_GE: EigeneEbene = {
+  id: 'markierungGe', titel: 'Markierungen Genf (SITG)', quelle: `SITG, Canton de Genève: Marquage routier, Linien nach Funktion (OTC_MARQUAGE_LIGNE); Données SITG; ${TEXT_ANZEIGE}`,
+  legende: [['geVelo', '#d97706', 'Velo (Cyclable)'], ['geGelb', '#facc15', 'übrige gelbe: Fussgänger, ÖV, Parkfeld gelb'], ['geWeiss', '#475569', 'weisse: Fahrverkehr, Parkfeld weiss'], ['geBlau', '#2563eb', 'Parkfeld blau']],
+  async laden(box, signal) {
+    if (!geImKasten(box)) return []
+    const generation = datenGeneration(), name = 'SITG, Canton de Genève: Marquage routier (Linien)'
+    const url = (seite: number) => `${GE_MARKIERUNG_URL}/query?where=1%3D1&geometry=${box}&geometryType=esriGeometryEnvelope&inSR=2056&outSR=2056&spatialRel=esriSpatialRelIntersects&outFields=TYPE&f=geojson&resultOffset=${seite * GE_SEITE}&resultRecordCount=${GE_SEITE}`
+    try {
+      const aus: KartenObjekt[] = []
+      for (let seite = 0; seite < GE_SEITEN_MAX; seite++) {
+        const r = await fetch(url(seite), { signal })
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        const j = await r.json() as { features?: GeFeature[]; error?: { message?: string } }
+        if (j.error) throw new Error(j.error.message ?? 'Fehler des Dienstes')
+        const f = j.features ?? []
+        aus.push(...geMarkierungObjekte(f, aus.length))
+        if (f.length < GE_SEITE) break
+      }
+      meldeQuelleStand('ausschnitt.markierungGe', name, url(0), 'markierungGe', 'laufend nachgeführt, ohne Datum im Dienst', new Date().toISOString(), generation)
+      return aus
+    } catch (x) {
+      if (!signal.aborted) meldeQuellenFehler('ausschnitt.markierungGe', name, url(0), 'markierungGe', x, generation)
+      throw x
+    }
+  },
+}
+
 /** Flächen zuerst, damit sie nicht über den Linien liegen */
-export const AUSSCHNITT_EBENEN: readonly EigeneEbene[] = [mitMeldung(BAUZONEN, 'Bauzonen Schweiz (ARE)'), mitMeldung(STRASSENKLASSEN_TLM, 'Strassen swissTLM3D (swisstopo)'), LICHTSIGNALE]
+export const AUSSCHNITT_EBENEN: readonly EigeneEbene[] = [mitMeldung(BAUZONEN, 'Bauzonen Schweiz (ARE)'), mitMeldung(STRASSENKLASSEN_TLM, 'Strassen swissTLM3D (swisstopo)'), MARKIERUNGEN_GE, LICHTSIGNALE]

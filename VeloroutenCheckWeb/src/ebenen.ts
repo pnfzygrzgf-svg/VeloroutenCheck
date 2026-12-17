@@ -17,7 +17,7 @@ import type { KartenObjekt } from './kartenbaustein/modell'
 import type { Stadt } from './fuehrungsform'
 import { vergleichBasis, zahlDe } from './intl'
 
-export type EbeneId = `e6.${string}` | 'velozaehlungen' | 'bav' | 'tramTlm' | 'strasseTlm' | 'bauzonen' | 'npvm' | 'zonen' | 'lsa' | 'routennetz' | 'tempo' | 'dtv' | 'velostrasse' | 'strassentyp' | 'hierarchie' | 'haltestellen' | 'oev' | 'luftbild' | 'obs'
+export type EbeneId = `e6.${string}` | 'velozaehlungen' | 'bav' | 'tramTlm' | 'strasseTlm' | 'bauzonen' | 'markierungGe' | 'npvm' | 'zonen' | 'lsa' | 'routennetz' | 'tempo' | 'dtv' | 'velostrasse' | 'strassentyp' | 'hierarchie' | 'haltestellen' | 'oev' | 'luftbild' | 'obs'
   | 'parkfelder' | 'fussnetz' | 'av' | 'blockmodelle' | 'wartehallen' | 'markierung' | 'steigung' | 'gelaende' | 'bestand'
 /** Ebenen mit eigener Abfrage (App.tsx): nach dem Übernehmen automatisch, je Abschnitt um seine Segmente (Wartehallen gemeinsam) */
 export interface NachladeStand { moeglich: boolean; laufend: Partial<Record<EbeneId, number>> }   // moeglich: es gibt übernommene Abschnitte
@@ -116,6 +116,7 @@ export const EBENEN: readonly EbeneDef[] = [
   {id:'zonen',titel:'Verkehrszonen',kurz:'Zonen',staedte:['zurich','luzern'],legende:[['t30_zone','#eab308','Tempo-30-Zone'],['begegnungszone','#16a34a','Begegnungszone'],['fussgaengerzone','#7c3aed','Fussgängerzone'],['Tempo-30-Zone','#eab308','Tempo-30-Zone'],['Begegnungszone','#16a34a','Begegnungszone'],['Fussgängerzone','#7c3aed','Fussgängerzone'],['offen','#64748b','ungeklärt']],quelle:{zurich:'Stadt Zürich, bestehende Verkehrszonen',luzern:'Stadt Luzern, verkehrsberuhigte Zonen'}},
   {id:'lsa',titel:'Lichtsignale',kurz:'LSA',legende:[['lsa','#b91c1c','Anlagenstandort','L']],quelle:{basel:'Basel-Stadt, Datensatz 100430; Anlagenpunkte, keine Signalgruppen',luzern:'Stadt Luzern, Lichtsignalanlagen; Anlagenpunkte, keine Signalgruppen',zurich:'Stadt Zürich, Verkehrsknoten mit Lichtsignalanlage; Anlagenpunkte, keine Signalgruppen',alle:'Amtliche Inventare (Kanton Zürich, Genf); ohne Dienst am Ort bleibt die Ebene leer; Anlagenpunkte, keine Signalgruppen'},hinweis:`ab Zoomstufe ${AUSSCHNITT_ZOOM} für den Kartenausschnitt`},
   {id:'strasseTlm',titel:STRASSENKLASSEN_TLM.titel,kurz:'Strassen TLM',legende:STRASSENKLASSEN_TLM.legende.map(l=>[...l]) as EbeneDef['legende'],quelle:{alle:'© swisstopo; swissTLM3D, Verkehrsbedeutung; nur Kartenkontext, keine Wirkung auf die Bewertung'},hinweis:`ab Zoomstufe ${AUSSCHNITT_ZOOM} für den Kartenausschnitt`},
+  {id:'markierungGe',titel:'Markierungen Genf (SITG)',kurz:'Markierung GE',legende:[['geVelo','#d97706','Velo (Cyclable)'],['geGelb','#facc15','übrige gelbe: Fussgänger, ÖV, Parkfeld gelb'],['geWeiss','#475569','weisse: Fahrverkehr, Parkfeld weiss'],['geBlau','#2563eb','Parkfeld blau']],quelle:{alle:'SITG, Canton de Genève: Marquage routier, Linien nach Funktion (OTC_MARQUAGE_LIGNE); Données SITG; nur Kartenkontext, keine Wirkung auf die Bewertung'},hinweis:`ab Zoomstufe ${AUSSCHNITT_ZOOM} für den Kartenausschnitt, nur im Kanton Genf`},
   {id:'bauzonen',titel:BAUZONEN.titel,kurz:'Bauzonen',legende:BAUZONEN.legende.map(l=>[...l]) as EbeneDef['legende'],quelle:{alle:'© ARE und Kantone; harmonisierte Bauzonen; nur Kartenkontext, keine Wirkung auf die Bewertung'},hinweis:`ab Zoomstufe ${AUSSCHNITT_ZOOM} für den Kartenausschnitt`},
   { id: 'routennetz', titel: 'Routennetz (gelesen für den Routentyp)', kurz: 'Routen',
     legende: [['Velohauptroute', '#1d4ed8', 'Velohauptroute'], ['Veloroute', '#16a34a', 'Veloroute'], ['ohne', '#94a3b8', 'gelesen, ohne Routentyp']],
@@ -292,7 +293,7 @@ export function spurenText(sp: { vor: string[]; rueck: string[]; busVor?: number
 /** Ebenen, die auch ohne Abschnitt für den Kartenausschnitt laden; sie stehen immer in der Liste */
 export const IM_AUSSCHNITT: readonly EbeneId[] = ['av']
 /** Ebenen, die die Karte selbst im Ausschnitt lädt (ausschnittEbenen.ts), sobald sie an sind */
-const KARTE_LAEDT: readonly EbeneId[] = ['strasseTlm', 'bauzonen', 'lsa']
+const KARTE_LAEDT: readonly EbeneId[] = ['strasseTlm', 'bauzonen', 'markierungGe', 'lsa']
 
 /** Objekte aus dem Kartenausschnitt zu den übrigen. Basel und Luzern lesen ihre Lichtsignale auch um die Segmente: Dieselbe Anlage zählt einmal */
 export function mitAusschnitt(d: KartenDaten, ausschnitt: Readonly<Record<string, readonly KartenEbenenObjekt[]>>): KartenDaten {

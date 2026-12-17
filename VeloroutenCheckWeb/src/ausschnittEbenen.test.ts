@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUSSCHNITT_EBENEN, lsaDienste, lsaObjekte } from './ausschnittEbenen'
+import { AUSSCHNITT_EBENEN, geImKasten, geZahlText, geKlasse, geMarkierungObjekte, lsaDienste, lsaObjekte, MARKIERUNGEN_GE } from './ausschnittEbenen'
 import { EBENEN } from './ebenen'
 import type { RegionalObjekt } from './e5/daten/anbieter/gemeinsam/regional'
 
@@ -23,5 +23,43 @@ describe('Lichtsignale im Ausschnitt', () => {
   })
   it('jede Ebene der Karte steht im Menü', () => {
     for (const e of AUSSCHNITT_EBENEN) expect(EBENEN.map(x => x.id)).toContain(e.id)
+  })
+})
+
+describe('Markierungen Genf im Ausschnitt', () => {
+  it('ordnet die Typen des SITG der Farbe und Funktion zu', () => {
+    expect(geKlasse('Cyclable - Ligne continue')).toBe('geVelo')
+    expect(geKlasse('Cyclable - Ligne 1 - 1')).toBe('geVelo')
+    expect(geKlasse('Piéton')).toBe('geGelb')
+    expect(geKlasse('Transport commun - Autre')).toBe('geGelb')
+    expect(geKlasse('Stationnement jaune')).toBe('geGelb')
+    expect(geKlasse('Stationnement bleu')).toBe('geBlau')
+    expect(geKlasse('Transport individuel - Ligne continue')).toBe('geWeiss')
+    expect(geKlasse('Stationnement blanc')).toBe('geWeiss')
+  })
+  it('liest Linien und Mehrfachlinien in LV95, ohne Typ oder Geometrie nichts', () => {
+    const o = geMarkierungObjekte([
+      { properties: { TYPE: 'Cyclable - Ligne continue' }, geometry: { type: 'LineString', coordinates: [[2499905.5, 1117449.4], [2499901.1, 1117458.5]] } },
+      { properties: { TYPE: 'Piéton' }, geometry: { type: 'MultiLineString', coordinates: [[[1, 2], [3, 4]], [[5, 6]]] } },
+      { properties: {}, geometry: { type: 'LineString', coordinates: [[1, 2], [3, 4]] } },
+      { properties: { TYPE: 'Piéton' }, geometry: null },
+    ])
+    expect(o.map(x => [x.klasse, x.linien?.length])).toEqual([['geVelo', 1], ['geGelb', 1]])
+    expect(o[0].text).toBe('Cyclable - Ligne continue; SITG, Markierungslinie (Canton de Genève)')
+  })
+  it('fragt nur im Kanton Genf', () => {
+    expect(geImKasten('2499300,1116900,2500400,1117700')).toBe(true)
+    expect(geImKasten('2600000,1199000,2601000,1200000')).toBe(false)
+  })
+  it('nennt ausserhalb Genf «hier keine Daten» statt «0 im Ausschnitt»', () => {
+    expect(geZahlText('0 im Ausschnitt', { e: 2539294, n: 1181726 })).toBe('hier keine Daten (nur Kanton Genf)')
+    expect(geZahlText('0 im Ausschnitt', { e: 2499800, n: 1117300 })).toBe('0 im Ausschnitt')
+    expect(geZahlText('1’508 im Ausschnitt', { e: 2539294, n: 1181726 })).toBe('1’508 im Ausschnitt')
+    expect(geZahlText('wird geladen …', null)).toBe('wird geladen …')
+  })
+  it('Legende und Quelle wie im Menü', () => {
+    const def = EBENEN.find(e => e.id === 'markierungGe')
+    expect(def?.legende).toEqual(MARKIERUNGEN_GE.legende.map(l => [...l]))
+    expect(def?.titel).toBe(MARKIERUNGEN_GE.titel)
   })
 })

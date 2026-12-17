@@ -83,7 +83,7 @@ describe('ebenen', () => {
       ['ohne', 'kein Routentyp (Basisnetz) · Velonetzplanung']])
   })
   it('Menü zeigt nur Quellen mit Daten; nachladbare, solange sie laden oder wenn sie etwas gefunden haben', () => {
-    const defs = ebenenFuer('bern').filter(e => !['av', 'lsa', 'strasseTlm', 'bauzonen'].includes(e.id))   // diese stehen immer da, eigene Tests unten
+    const defs = ebenenFuer('bern').filter(e => !['av', 'lsa', 'strasseTlm', 'bauzonen', 'markierungGe'].includes(e.id))   // diese stehen immer da, eigene Tests unten
     const ids = (r: ReturnType<typeof ebenenSichtbar>) => r.zeigen.map(e => e.id)
     const daten = { tempo: [{ id: 't', klasse: 't30', text: '' }] }
     expect(ids(ebenenSichtbar(defs, daten, { moeglich: false, laufend: {} }))).toEqual(['tempo'])
