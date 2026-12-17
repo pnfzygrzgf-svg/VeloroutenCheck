@@ -21,6 +21,12 @@
 #   6 bis 15 %, z. B. LSA 144 Arnold Böcklin-Strasse mit 2 von 15 Tagen auf 0).
 # DEFEKTE ZÄHLER: Zählstellen ohne einen einzigen Tag mit Verkehr kommen nicht in den Snapshot
 #   (der Rechner nähme die 0 sonst als gemessenen Wert).
+# RÜCKGRIFF: Fehlt eine Zählstelle im jüngsten Fenster (Ausfall, abgebaut), gilt ihr jüngstes
+#   brauchbares 28-Tage-Fenster davor, höchstens RUECKGRIFF_FENSTER zurück — sonst verlöre die
+#   Strasse ihren Wert wegen eines defekten Zählers. Jeder Rückgriff wird gemeldet.
+# GESTÖRT: Zählstellen in GESTOERT_AB zählen ab diesem Tag nicht (Bruch in der Messreihe, der
+#   keinen normalen Verkehr zeigt); sie laufen damit in den Rückgriff. Bei jedem neuen Lauf
+#   prüfen, ob der Eintrag noch nötig ist.
 #
 # Nur Python-stdlib. Aufruf: python3 tools/dtv_basel.py
 # ─────────────────────────────────────────────────────────────────────────────
@@ -31,6 +37,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "VeloroutenCheckWeb", "public", "dtv_basel.json")
 BASE = "https://data.bs.ch/api/explore/v2.1/catalog/datasets/100006"
 FENSTER_TAGE = 28
+RUECKGRIFF_FENSTER = 3
+# Klybeckstrasse vis 76: rund 4'000 Fz/Werktag bis 19.10.2026, am 20.10. schlagartig 658,
+# danach 600–1'900 (Stand 10.12.2026). Ursache nicht bekannt (Baustelle, Umleitung oder Zähler).
+# Gesperrt ab 19.10. (Fenstergrenze), sonst stünde der Wert nur auf diesem einen Tag.
+GESTOERT_AB = {"LSA251 Klybeckstrasse vis 76": datetime.date(2026, 10, 19)}
 FELDER = "sitecode,sitename,geo_point_2d,date,hourfrom,directionname,lanecode,total"
 
 
@@ -52,14 +63,15 @@ def lokaler_tag(text):
 
 
 def lade():
-    """Stundenwerte des jüngsten 28-Tage-Fensters laden → (Datensätze, erster lokaler Tag)."""
+    """Stundenwerte des jüngsten 28-Tage-Fensters samt Rückgriff-Fenstern laden
+    → (Datensätze, erster lokaler Tag des jüngsten Fensters)."""
     # 1) Jüngstes Datum bestimmen → 28-Tage-Fenster.
     m = get(q("records", select="max(datetimefrom) as m", limit=1))["results"][0]["m"]
     end = datetime.datetime.fromisoformat(m.replace("Z", "+00:00")).date()
     start = end - datetime.timedelta(days=FENSTER_TAGE)
     # Der Filter läuft über `datetimefrom` (UTC), ausgewertet wird der lokale Tag: einen Tag
     # früher abholen, damit der erste lokale Tag des Fensters ab 00:00 vollständig ist.
-    ab = start - datetime.timedelta(days=1)
+    ab = start - datetime.timedelta(days=1 + RUECKGRIFF_FENSTER * FENSTER_TAGE)
     where = f"datetimefrom >= date'{ab.isoformat()}' and traffictype = 'MIV'"
     print(f"Fenster {start} … {end} (lokale Tage)", file=sys.stderr)
 
@@ -67,6 +79,27 @@ def lade():
     recs = get(q("exports/json", select=FELDER, where=where))
     print(f"Datensätze: {len(recs)}", file=sys.stderr)
     return recs, start
+
+
+def mit_rueckgriff(recs, start):
+    """Jüngstes Fenster rechnen; fehlende Zählstellen aus den Fenstern davor ergänzen."""
+    brauchbar = []
+    for r in recs:
+        ab = GESTOERT_AB.get((r.get("sitename") or "").strip())
+        tag = lokaler_tag(r.get("date"))
+        if tag is not None and not (ab and tag >= ab):
+            brauchbar.append((tag, r))
+    out = berechne([r for tag, r in brauchbar if tag >= start])
+    for _ in range(RUECKGRIFF_FENSTER):
+        ende, start = start, start - datetime.timedelta(days=FENSTER_TAGE)
+        print(f"Rückgriff {start} … {ende - datetime.timedelta(days=1)}", file=sys.stderr)
+        da = {x["name"] for x in out}
+        for x in berechne([r for tag, r in brauchbar if start <= tag < ende]):
+            if x["name"] not in da:
+                print(f"  RÜCKGRIFF übernommen: {x['name']} DTV={x['dtv']}", file=sys.stderr)
+                out.append(x)
+    out.sort(key=lambda x: -x["dtv"])
+    return out
 
 
 def berechne(recs, start=None):
@@ -136,7 +169,7 @@ def berechne(recs, start=None):
 
 def main():
     recs, start = lade()
-    out = berechne(recs, start)
+    out = mit_rueckgriff(recs, start)
     if not out:
         sys.exit("FEHLER: keine Zählstelle mit DTV — Snapshot wird NICHT überschrieben.")
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
