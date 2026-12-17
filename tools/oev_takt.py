@@ -37,8 +37,8 @@ import csv, json, sys, os, datetime
 from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GTFS_DEFAULT = os.path.join(ROOT, "Fahrplan", "gtfs_fp2026_20260620")
-TARGET_DEFAULT = "20260915"   # repräsentativer Di
+GTFS_DEFAULT = os.path.join(ROOT, "Fahrplan", "gtfs_fp2027_20261210")
+TARGET_DEFAULT = "20270309"   # repräsentativer Di, in allen vier Städten ausserhalb der Ferien
 PUBLIC = os.path.join(ROOT, "VeloroutenCheckWeb", "public")
 
 PEAK_H = 17   # Abendspitze 17:00–18:00
