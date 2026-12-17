@@ -21,11 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     defaults:
       run:
         working-directory: VeloroutenCheckWeb
@@ -47,5 +44,17 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: VeloroutenCheckWeb/dist
+
+  # Eigener Job statt letzter Schritt von «build»: Direkt nach dem Hochladen findet deploy-pages das
+  # Paket zeitweise nicht («No artifacts named "github-pages"», actions/deploy-pages#451). Der Start
+  # des zweiten Jobs gibt GitHub die nötigen Sekunden. Scheitert er trotzdem: «Re-run failed jobs»
+  # wiederholt nur diesen Job und lädt kein zweites Paket hoch.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v4
         id: deployment
